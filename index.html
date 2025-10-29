@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The FinnGain Calculator | Advanced EMI Calculator & Amortization Schedule with Charts</title>
+    <meta name="description" content="Calculate your monthly EMI, total interest paid, and total payment for any loan type. Includes detailed charts, amortization schedule, and CSV download for Indian Rupee (₹) loans.">
+    
+    <!-- Load Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js CDN for visual data representation -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+    <script>
+        // Configure Tailwind to use Inter font and define custom colors
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-500': '#10b981', // Emerald green
+                        'primary-600': '#059669',
+                        'secondary-500': '#3b82f6', // Blue
+                        'surface-100': '#f3f4f6', // Light gray background
+                        'surface-800': '#1f2937', // Dark gray for text
+                        'success': '#059669', // Darker success green (Principal)
+                        'warning': '#f59e0b', // Amber yellow for interest
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    keyframes: {
+                        'fade-in-up': {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    },
+                    animation: {
+                        'fade-in-up': 'fade-in-up 0.5s ease-out forwards',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom styles for smooth result visibility and responsive tables */
+        .results-container {
+            transition: max-height 0.5s ease-in-out, opacity 0.4s ease-in-out;
+            overflow: hidden;
+        }
+
+        .results-hidden {
+            max-height: 0;
+            opacity: 0;
+            padding-top: 0;
+        }
+
+        .results-visible {
+            max-height: 6000px; /* Increased max-height for charts */
+            opacity: 1;
+            padding-top: 2rem;
+        }
+
+        .table-visible {
+            max-height: 4000px;
+            opacity: 1;
+            padding-top: 1.5rem;
+        }
+        .table-hidden {
+            max-height: 0;
+            opacity: 0;
+            padding-top: 0;
+        }
+        .amortization-table-wrapper {
+            transition: max-height 0.7s ease-in-out, opacity 0.5s ease-in-out;
+            overflow-x: auto;
+        }
+
+        /* Tenure unit toggle styling */
+        input[name="tenure_unit"] { display: none; }
+        .tenure-unit-label {
+            cursor: pointer;
+            padding: 0.5rem 1rem;
+            transition: all 0.2s;
+            border-radius: 0.5rem;
+            color: var(--tw-colors-gray-900);
+            background-color: var(--tw-colors-surface-100);
+            font-weight: 600;
+        }
+        input[name="tenure_unit"]:checked + .tenure-unit-label {
+            background-color: var(--tw-colors-primary-500);
+            color: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+        }
+
+        /* Progressive Enhancement: Hide main content if JS is disabled */
+        #calculator-app { display: none; }
+    </style>
+</head>
+<body class="bg-surface-100 min-h-screen p-4 flex flex-col items-center font-sans">
+
+    <!-- Progressive Enhancement: Message for no JS -->
+    <noscript>
+        <div class="mt-12 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded relative max-w-xl shadow-lg" role="alert">
+            <strong class="font-bold">JavaScript Required!</strong>
+            <span class="block sm:inline"> This utility needs JavaScript to perform calculations and display results. Please enable JavaScript in your browser.</span>
+        </div>
+    </noscript>
+
+    <!-- Main Content Container (Full width on large screens) -->
+    <div id="calculator-app" class="w-full lg:max-w-4xl mt-8 md:mt-12 bg-white rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.1)] p-6 sm:p-8 border border-gray-200">
+        
+        <!-- Calculator Title -->
+        <h1 class="text-3xl font-extrabold text-surface-800 mb-6 border-b pb-3 flex items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 mr-3 text-primary-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" /></svg>
+            The FinnGain EMI Calculator
+        </h1>
+
+        <!-- Main Layout: Inputs on Left, Results on Right (for larger screens) -->
+        <div class="lg:grid lg:grid-cols-2 lg:gap-8">
+            
+            <!-- Column 1: EMI Input Form -->
+            <div class="lg:sticky lg:top-8 lg:self-start">
+                <form id="emi-form">
+                    <div class="space-y-6">
+
+                        <!-- Principal Input -->
+                        <div>
+                            <label for="principal" class="block text-sm font-medium text-gray-700 mb-1">Loan Principal Amount (P)</label>
+                            <div class="relative mt-1 rounded-xl shadow-md">
+                                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                                    <span class="text-gray-500 sm:text-sm">₹</span>
+                                </div>
+                                <input type="number" id="principal" name="principal" required min="1" step="any" placeholder="e.g., 5,00,000"
+                                        class="block w-full pl-8 pr-3 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-primary-500 focus:border-primary-500 transition duration-150" autocomplete="off">
+                            </div>
+                            <p id="principal-helper" class="mt-1 text-xs text-gray-500">The total amount of loan taken.</p>
+                            <p id="principal-error" class="text-sm text-red-600 mt-1 hidden" role="alert">Please enter a valid principal amount.</p>
+                        </div>
+
+                        <!-- Annual Interest Rate Input -->
+                        <div>
+                            <label for="rate" class="block text-sm font-medium text-gray-700 mb-1">Annual Interest Rate (R)</label>
+                            <div class="relative mt-1 rounded-xl shadow-md">
+                                <input type="number" id="rate" name="rate" required min="0.01" step="0.01" placeholder="e.g., 8.5"
+                                        class="block w-full pl-3 pr-8 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-primary-500 focus:border-primary-500 transition duration-150" autocomplete="off">
+                                <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                                    <span class="text-gray-500 sm:text-sm">%</span>
+                                </div>
+                            </div>
+                            <p id="rate-helper" class="mt-1 text-xs text-gray-500">The yearly rate of interest.</p>
+                            <p id="rate-error" class="text-sm text-red-600 mt-1 hidden" role="alert">Please enter a valid annual rate.</p>
+                        </div>
+
+                        <!-- Tenure Input and Unit Selector -->
+                        <div>
+                            <label for="tenure" class="block text-sm font-medium text-gray-700 mb-1">Tenure (N)</label>
+                            <div class="flex flex-col sm:flex-row items-start sm:items-center space-y-3 sm:space-y-0 sm:space-x-3 mt-1">
+                                <div class="relative w-full sm:w-1/2 rounded-xl shadow-md">
+                                    <input type="number" id="tenure" name="tenure" required min="1" step="1" placeholder="e.g., 5"
+                                            class="block w-full py-3 px-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-primary-500 focus:border-primary-500 transition duration-150" autocomplete="off">
+                                </div>
+                                <div class="inline-flex p-1 bg-surface-100 rounded-xl border border-gray-300 shadow-inner w-full sm:w-auto">
+                                    <input type="radio" id="unit_years" name="tenure_unit" value="years" checked>
+                                    <label for="unit_years" class="tenure-unit-label text-base">Years</label>
+
+                                    <input type="radio" id="unit_months" name="tenure_unit" value="months">
+                                    <label for="unit_months" class="tenure-unit-label text-base">Months</label>
+                                </div>
+                            </div>
+                            <p id="tenure-helper" class="mt-1 text-xs text-gray-500">The repayment period for the loan.</p>
+                            <p id="tenure-error" class="text-sm text-red-600 mt-1 hidden" role="alert">Please enter a valid tenure.</p>
+                        </div>
+
+                        <!-- Action Buttons -->
+                        <div class="flex flex-col sm:flex-row space-y-3 sm:space-y-0 sm:space-x-4 pt-4">
+                            <button type="submit" id="calculate-btn"
+                                    class="w-full sm:w-1/2 py-3 px-6 bg-primary-500 text-white font-bold rounded-xl shadow-lg shadow-primary-500/50 hover:bg-primary-600 focus:outline-none focus:ring-4 focus:ring-primary-500/70 focus:ring-offset-2 transition duration-300 ease-in-out transform hover:scale-[1.02]"
+                                    aria-label="Calculate Monthly EMI and Total Payments">
+                                Calculate EMI
+                            </button>
+                            <button type="button" id="reset-btn"
+                                    class="w-full sm:w-1/2 py-3 px-6 bg-gray-200 text-gray-800 font-semibold rounded-xl shadow-md hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2 transition duration-300 ease-in-out">
+                                Clear / Reset
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Column 2: Results Display -->
+            <div class="mt-8 lg:mt-0">
+                <div id="results-area" class="results-container results-hidden">
+                    <h2 class="text-2xl font-bold text-surface-800 mb-4 border-b pb-2 pt-6">
+                        Calculation Summary
+                    </h2>
+
+                    <!-- Key Financial Metrics -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+                        <!-- Monthly EMI -->
+                        <div class="p-4 bg-primary-500/10 rounded-xl shadow-lg border-l-4 border-primary-500 animate-fade-in-up" style="animation-delay: 0s;">
+                            <p class="text-sm font-medium text-gray-600">Monthly EMI</p>
+                            <p id="monthly-emi" class="text-2xl font-bold text-success mt-1">₹0.00</p>
+                        </div>
+
+                        <!-- Total Interest Paid -->
+                        <div class="p-4 bg-warning/10 rounded-xl shadow-lg border-l-4 border-warning animate-fade-in-up" style="animation-delay: 0.1s;">
+                            <p class="text-sm font-medium text-gray-600">Total Interest Paid</p>
+                            <p id="total-interest" class="text-2xl font-bold text-warning mt-1">₹0.00</p>
+                        </div>
+
+                        <!-- Total Payment -->
+                        <div class="p-4 bg-secondary-500/10 rounded-xl shadow-lg border-l-4 border-secondary-500 animate-fade-in-up" style="animation-delay: 0.2s;">
+                            <p class="text-sm font-medium text-gray-600">Total Payment</p>
+                            <p id="total-payment" class="text-2xl font-bold text-secondary-500 mt-1">₹0.00</p>
+                        </div>
+                    </div>
+
+                    <!-- Charts Area -->
+                    <div class="mt-8 pt-4 border-t border-gray-200 space-y-8">
+                        
+                        <!-- Chart 1: Principal & Interest Share (Doughnut Chart) -->
+                        <div class="animate-fade-in-up" style="animation-delay: 0.3s;">
+                            <h3 class="text-xl font-bold text-surface-800 mb-4">Cost Breakdown (Principal vs. Interest)</h3>
+                            <div class="p-4 border border-gray-200 rounded-xl shadow-inner bg-gray-50 h-64 flex items-center justify-center">
+                                <canvas id="principal-interest-chart"></canvas>
+                                <p id="chart1-placeholder" class="text-gray-500 text-sm hidden">Calculate EMI to see the breakdown.</p>
+                            </div>
+                        </div>
+
+                        <!-- Chart 2: Amortization Schedule (Line Chart) -->
+                        <div class="animate-fade-in-up" style="animation-delay: 0.4s;">
+                            <h3 class="text-xl font-bold text-surface-800 mb-4">Loan Amortization Over Time</h3>
+                            <div class="p-4 border border-gray-200 rounded-xl shadow-inner bg-gray-50 h-72 flex items-center justify-center">
+                                <canvas id="amortization-chart"></canvas>
+                                <p id="chart2-placeholder" class="text-gray-500 text-sm hidden">Calculate EMI to see the amortization curve.</p>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Amortization Table Toggle and Download -->
+                    <div class="mt-8 flex justify-between items-center border-t pt-4">
+                        <button type="button" id="toggle-table-btn"
+                                class="text-sm text-primary-600 hover:text-primary-500 font-medium transition duration-150 flex items-center"
+                                aria-expanded="false" aria-controls="amortization-table-wrapper">
+                            <svg class="w-4 h-4 mr-1 transition-transform transform rotate-0" id="toggle-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                            Show Amortization Table
+                        </button>
+
+                        <button type="button" id="download-csv-btn" disabled
+                                class="text-sm py-1 px-3 bg-primary-500 text-white rounded-lg hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed transition duration-150 ease-in-out"
+                                title="Download CSV (requires calculation)">
+                            Download CSV
+                        </button>
+                    </div>
+
+                    <!-- Amortization Table -->
+                    <div id="amortization-table-wrapper" class="amortization-table-wrapper table-hidden">
+                        <table class="min-w-full divide-y divide-gray-200 mt-4 shadow-xl rounded-lg overflow-hidden border border-gray-200">
+                            <thead class="bg-primary-600 text-white">
+                                <tr>
+                                    <th class="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-left">Month</th>
+                                    <th class="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-left">Payment (₹)</th>
+                                    <th class="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-left">Principal (₹)</th>
+                                    <th class="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-left">Interest (₹)</th>
+                                    <th class="px-3 py-3 text-xs font-semibold uppercase tracking-wider text-left">Balance (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="amortization-tbody" class="bg-white divide-y divide-gray-200">
+                                <tr><td colspan="5" class="p-4 text-center text-gray-500">No data available. Calculate EMI first.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div> <!-- End Column 2 -->
+        </div> <!-- End Main Layout Grid -->
+
+
+        <!-- Custom Modal for Alerts (replacing alert()) -->
+        <div id="custom-alert" class="hidden fixed inset-0 bg-gray-800 bg-opacity-75 z-50 flex items-center justify-center p-4">
+            <div class="bg-white rounded-lg shadow-xl max-w-sm w-full p-6">
+                <h3 class="text-lg font-semibold text-red-600 mb-3">Input Error</h3>
+                <p id="alert-message" class="text-gray-700 mb-6"></p>
+                <button id="close-alert-btn" class="w-full py-2 bg-primary-500 text-white font-medium rounded-lg hover:bg-primary-600 transition">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Explanation Section -->
+    <div class="w-full lg:max-w-4xl mt-8 mb-12 p-6 sm:p-8 bg-white rounded-3xl shadow-lg border border-gray-200">
+        <h2 class="text-2xl font-bold text-surface-800 mb-4 border-b pb-2 flex items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 mr-2 text-secondary-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13M12 18.253a3 3 0 01-3-3V9.253a3 3 0 013-3m0 0a3 3 0 013 3v6.003a3 3 0 01-3 3M12 6.253V6.253" /></svg>
+            Understanding the EMI Calculation
+        </h2>
+        <div class="space-y-4 text-gray-700">
+            <p>The FinnGain Calculator uses the standard formula for calculating Equated Monthly Instalments (**EMI**) for loans compounded monthly. Understanding this method is key to smart borrowing.</p>
+
+            <h3 class="text-xl font-semibold text-surface-800 mt-6">The EMI Formula (Methodology)</h3>
+            <p>The EMI is derived using the following mathematical formula:</p>
+            <div class="p-3 bg-gray-50 rounded-lg overflow-x-auto text-sm">
+                $$ \text{EMI} = P \times r \times \frac{(1 + r)^n}{(1 + r)^n - 1} $$
+            </div>
+            <ul class="list-disc list-inside space-y-1 pl-4">
+                <li>$$ P $$: **Principal Loan Amount** (The amount you borrow).</li>
+                <li>$$ r $$: **Monthly Interest Rate** (Calculated as Annual Rate / 12 / 100).</li>
+                <li>$$ n $$: **Total Tenure in Months** (Years $\times$ 12).</li>
+            </ul>
+
+            <h3 class="text-xl font-semibold text-surface-800 mt-6">Amortization Schedule</h3>
+            <p>The calculator also generates an **Amortization Schedule**, which details how much of each EMI payment goes toward the **Principal** and how much goes toward the **Interest** over the life of the loan. In the early months, a larger portion of the EMI is allocated to interest, while in later months, a larger portion goes toward reducing the principal balance.</p>
+            
+            <h3 class="text-xl font-semibold text-surface-800 mt-6">Key Financial Terms</h3>
+            <ul class="list-disc list-inside space-y-1 pl-4">
+                <li>**Monthly EMI**: The fixed amount paid monthly to the lender.</li>
+                <li>**Total Interest Paid**: The cumulative interest paid over the entire tenure of the loan. This is your true cost of borrowing.</li>
+                <li>**Total Payment**: The sum of the Principal Loan Amount and the Total Interest Paid.</li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('calculator-app').style.display = 'block';
+
+            // --- DOM Elements ---
+            const form = document.getElementById('emi-form');
+            const resultsArea = document.getElementById('results-area');
+            const monthlyEmiDisplay = document.getElementById('monthly-emi');
+            const totalInterestDisplay = document.getElementById('total-interest');
+            const totalPaymentDisplay = document.getElementById('total-payment');
+            const amortizationTbody = document.getElementById('amortization-tbody');
+            const toggleTableBtn = document.getElementById('toggle-table-btn');
+            const toggleIcon = document.getElementById('toggle-icon');
+            const tableWrapper = document.getElementById('amortization-table-wrapper');
+            const downloadCsvBtn = document.getElementById('download-csv-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const inputs = document.querySelectorAll('#principal, #rate, #tenure');
+            const tenureUnitRadios = document.querySelectorAll('input[name="tenure_unit"]');
+            const chart1Placeholder = document.getElementById('chart1-placeholder');
+            const chart2Placeholder = document.getElementById('chart2-placeholder');
+
+            const inputErrorMessages = {
+                principal: document.getElementById('principal-error'),
+                rate: document.getElementById('rate-error'),
+                tenure: document.getElementById('tenure-error'),
+            };
+
+            // --- Chart.js Instances ---
+            let principalInterestChart;
+            let amortizationLineChart;
+            let lastAmortizationData = [];
+
+            // --- Utility Functions ---
+
+            /**
+             * Formats a number as an Indian Rupee currency string (INR).
+             * @param {number} amount
+             * @returns {string} Currency formatted string.
+             */
+            const formatCurrency = (amount) => {
+                const safeAmount = isNaN(amount) ? 0 : amount;
+                return new Intl.NumberFormat('en-IN', {
+                    style: 'currency',
+                    currency: 'INR',
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                }).format(safeAmount);
+            };
+
+            /**
+             * Shows a custom modal alert.
+             * @param {string} message The message to display.
+             */
+            const showAlert = (message) => {
+                document.getElementById('alert-message').textContent = message;
+                document.getElementById('custom-alert').classList.remove('hidden');
+            };
+
+            document.getElementById('close-alert-btn').addEventListener('click', () => {
+                document.getElementById('custom-alert').classList.add('hidden');
+            });
+
+
+            /**
+             * Validates a single input field.
+             */
+            const validateInput = (input) => {
+                const value = parseFloat(input.value);
+                const errorMessageElement = inputErrorMessages[input.id];
+                let isValid = true;
+
+                if (isNaN(value) || value <= 0) {
+                    if (input.id !== 'rate' || value < 0) {
+                        isValid = false;
+                    }
+                }
+                
+                if (input.id === 'rate' && value < 0) {
+                    isValid = false;
+                }
+
+                if (!isValid) {
+                    if (errorMessageElement) {
+                        errorMessageElement.classList.remove('hidden');
+                        input.classList.add('border-red-500');
+                    }
+                    return false;
+                }
+
+                if (errorMessageElement) {
+                    errorMessageElement.classList.add('hidden');
+                    input.classList.remove('border-red-500');
+                }
+                return true;
+            };
+
+            inputs.forEach(input => {
+                input.addEventListener('input', () => validateInput(input));
+                input.addEventListener('blur', () => validateInput(input));
+            });
+
+
+            // --- Calculation Logic ---
+
+            /**
+             * Calculates the EMI using the standard formula.
+             */
+            const calculateEMI = (principal, monthlyRate, months) => {
+                if (monthlyRate === 0) {
+                    return principal / months;
+                }
+                const powerTerm = Math.pow(1 + monthlyRate, months);
+                return principal * monthlyRate * powerTerm / (powerTerm - 1);
+            };
+
+            /**
+             * Generates the amortization schedule.
+             */
+            const generateAmortization = (principal, monthlyRate, months, emi) => {
+                let currentBalance = principal;
+                let totalInterest = 0;
+                const amortizationData = [];
+
+                for (let month = 1; month <= months; month++) {
+                    const interestPayment = currentBalance * monthlyRate;
+                    let principalPayment = emi - interestPayment;
+                    let remainingBalance = currentBalance - principalPayment;
+                    
+                    if (month === months) {
+                        // Final month adjustment
+                        principalPayment = currentBalance;
+                        emi = currentBalance + interestPayment; // Adjust final EMI if needed
+                        remainingBalance = 0;
+                    }
+
+                    totalInterest += interestPayment;
+
+                    amortizationData.push({
+                        month: month,
+                        payment: emi,
+                        principalPaid: principalPayment,
+                        interestPaid: interestPayment,
+                        remainingBalance: Math.abs(remainingBalance), // Math.abs to handle near-zero floats
+                    });
+
+                    currentBalance = remainingBalance;
+                }
+                return { data: amortizationData, totalInterest };
+            };
+            
+            // --- Chart Rendering Logic ---
+
+            /**
+             * Initializes or updates the Principal/Interest Doughnut Chart.
+             */
+            const updatePrincipalInterestChart = (principal, totalInterest) => {
+                const totalPayment = principal + totalInterest;
+                
+                if (totalPayment <= 0) {
+                    if (principalInterestChart) principalInterestChart.destroy();
+                    chart1Placeholder.classList.remove('hidden');
+                    return;
+                }
+
+                chart1Placeholder.classList.add('hidden');
+
+                const data = {
+                    labels: ['Principal Paid', 'Total Interest'],
+                    datasets: [{
+                        data: [principal, totalInterest],
+                        backgroundColor: [
+                            '#059669', // Success green (Principal)
+                            '#f59e0b', // Warning yellow (Interest)
+                        ],
+                        hoverOffset: 4
+                    }]
+                };
+
+                const config = {
+                    type: 'doughnut',
+                    data: data,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    font: {
+                                        family: 'Inter',
+                                    }
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const value = formatCurrency(context.parsed);
+                                        const label = context.label || '';
+                                        return `${label}: ${value}`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                };
+                
+                const ctx = document.getElementById('principal-interest-chart').getContext('2d');
+                if (principalInterestChart) {
+                    principalInterestChart.data = data;
+                    principalInterestChart.update();
+                } else {
+                    principalInterestChart = new Chart(ctx, config);
+                }
+            };
+
+            /**
+             * Initializes or updates the Loan Amortization Line Chart.
+             */
+            const updateAmortizationChart = (amortizationData) => {
+                if (amortizationData.length === 0) {
+                    if (amortizationLineChart) amortizationLineChart.destroy();
+                    chart2Placeholder.classList.remove('hidden');
+                    return;
+                }
+                
+                chart2Placeholder.classList.add('hidden');
+
+                const labels = amortizationData.map(d => d.month);
+                const remainingBalance = amortizationData.map(d => d.remainingBalance);
+
+                // Use every 12th label (yearly) if tenure is long, otherwise use all
+                const skipFactor = Math.floor(labels.length / 30); // Show ~30 labels max
+                const displayLabels = labels.map((label, index) => {
+                    if (skipFactor > 1 && label % skipFactor !== 0) {
+                        return null;
+                    }
+                    if (label % 12 === 0) {
+                        return `Year ${label / 12}`; // Mark yearly intervals
+                    }
+                    return label;
+                }).filter(l => l !== null);
+
+
+                const data = {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Remaining Loan Balance',
+                        data: remainingBalance,
+                        borderColor: '#3b82f6', // Blue
+                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        tension: 0.3,
+                        pointRadius: 0.5,
+                        borderWidth: 3,
+                        fill: 'start',
+                    }]
+                };
+
+                const config = {
+                    type: 'line',
+                    data: data,
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                title: { display: true, text: 'Balance (₹)', font: { family: 'Inter' } },
+                                ticks: {
+                                    callback: (value) => formatCurrency(value).replace('₹', '') // Clean ticks for scale
+                                }
+                            },
+                            x: {
+                                title: { display: true, text: 'Month', font: { family: 'Inter' } },
+                                ticks: {
+                                    autoSkip: true,
+                                    maxTicksLimit: 15,
+                                    callback: (val, index) => {
+                                        // Only show label every 12 months, or if it's the start/end
+                                        if (labels[index] === 1 || labels[index] === labels.length || labels[index] % 12 === 0) {
+                                            return labels[index] % 12 === 0 ? `Y${labels[index] / 12}` : labels[index];
+                                        }
+                                        return null;
+                                    }
+                                }
+                            }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    title: (context) => `Month: ${context[0].label}`,
+                                    label: (context) => `Balance: ${formatCurrency(context.parsed.y)}`,
+                                }
+                            }
+                        }
+                    }
+                };
+
+                const ctx = document.getElementById('amortization-chart').getContext('2d');
+                if (amortizationLineChart) {
+                    amortizationLineChart.data = data;
+                    amortizationLineChart.options.scales.x.ticks.callback = config.options.scales.x.ticks.callback;
+                    amortizationLineChart.update();
+                } else {
+                    amortizationLineChart = new Chart(ctx, config);
+                }
+            };
+
+
+            // --- UI Update & Display ---
+
+            /**
+             * Renders the amortization table rows in the DOM.
+             */
+            const renderAmortizationTable = (data) => {
+                amortizationTbody.innerHTML = '';
+                if (data.length === 0) {
+                    amortizationTbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-500">No data available. Calculate EMI first.</td></tr>`;
+                    return;
+                }
+
+                const fragment = document.createDocumentFragment();
+                data.forEach(row => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-gray-50 transition duration-100';
+                    tr.innerHTML = `
+                        <td class="px-3 py-2 whitespace-nowrap text-sm font-medium text-gray-900">${row.month}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-gray-700">${formatCurrency(row.payment)}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-success font-medium">${formatCurrency(row.principalPaid)}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-warning font-medium">${formatCurrency(row.interestPaid)}</td>
+                        <td class="px-3 py-2 whitespace-nowrap text-sm text-gray-900 font-semibold">${formatCurrency(row.remainingBalance)}</td>
+                    `;
+                    fragment.appendChild(tr);
+                });
+
+                amortizationTbody.appendChild(fragment);
+            };
+
+            /**
+             * Displays the main EMI results and amortization data.
+             */
+            const displayResults = (emi, totalInterest, totalPayment, amortizationData) => {
+                const principal = parseFloat(document.getElementById('principal').value);
+
+                // 1. Update main metrics
+                monthlyEmiDisplay.textContent = formatCurrency(emi);
+                totalInterestDisplay.textContent = formatCurrency(totalInterest);
+                totalPaymentDisplay.textContent = formatCurrency(totalPayment);
+                
+                // 2. Update Charts
+                updatePrincipalInterestChart(principal, totalInterest);
+                updateAmortizationChart(amortizationData);
+
+                // 3. Store data and enable CSV download
+                lastAmortizationData = amortizationData;
+                downloadCsvBtn.disabled = false;
+
+                // 4. Render table
+                renderAmortizationTable(amortizationData);
+
+                // 5. Show results area with transition
+                resultsArea.classList.add('results-visible');
+                resultsArea.classList.remove('results-hidden');
+
+                // 6. Ensure table is hidden by default
+                if (tableWrapper.classList.contains('table-visible')) {
+                    toggleAmortizationTable(); // Call toggle to hide it if it was open
+                }
+            };
+
+
+            // --- Event Handlers ---
+
+            const handleCalculate = (event) => {
+                event.preventDefault();
+
+                let allValid = true;
+                inputs.forEach(input => {
+                    if (!validateInput(input)) {
+                        allValid = false;
+                    }
+                });
+
+                if (!allValid) {
+                    showAlert("Please correct the invalid input fields before calculating.");
+                    return;
+                }
+
+                const principal = parseFloat(document.getElementById('principal').value);
+                const annualRate = parseFloat(document.getElementById('rate').value);
+                const tenure = parseFloat(document.getElementById('tenure').value);
+                const tenureUnit = document.querySelector('input[name="tenure_unit"]:checked').value;
+
+                // 1. Convert rates and tenure
+                const monthlyRate = annualRate / (12 * 100);
+                const months = tenureUnit === 'years' ? tenure * 12 : tenure;
+
+                if (months <= 0) {
+                     showAlert("Tenure must be greater than zero months.");
+                     return;
+                }
+                
+                if (months > 480) { // Capping at 40 years for safety/performance
+                    showAlert("Tenure is too long. Please enter a period less than 40 years (480 months).");
+                    return;
+                }
+
+                // 2. Calculate EMI
+                const emi = calculateEMI(principal, monthlyRate, months);
+                
+                if (!isFinite(emi) || emi < 0) {
+                    showAlert("Calculation resulted in an invalid EMI. Please check the rate and tenure.");
+                    return;
+                }
+
+                // 3. Generate Amortization schedule
+                const { data: amortizationData, totalInterest } = generateAmortization(principal, monthlyRate, months, emi);
+
+                // 4. Calculate Total Payment
+                const totalPayment = principal + totalInterest;
+
+                // 5. Display results
+                displayResults(emi, totalInterest, totalPayment, amortizationData);
+            };
+
+            /**
+             * Resets the calculator UI and state.
+             */
+            const resetCalculator = () => {
+                form.reset();
+                lastAmortizationData = [];
+                downloadCsvBtn.disabled = true;
+
+                // Hide results area with transition
+                resultsArea.classList.remove('results-visible');
+                resultsArea.classList.add('results-hidden');
+
+                // Reset error states
+                inputs.forEach(input => {
+                    input.classList.remove('border-red-500');
+                    const errorMessageElement = inputErrorMessages[input.id];
+                    if (errorMessageElement) {
+                        errorMessageElement.classList.add('hidden');
+                    }
+                });
+
+                // Destroy charts and show placeholders
+                if (principalInterestChart) principalInterestChart.destroy();
+                principalInterestChart = null;
+                chart1Placeholder.classList.remove('hidden');
+
+                if (amortizationLineChart) amortizationLineChart.destroy();
+                amortizationLineChart = null;
+                chart2Placeholder.classList.remove('hidden');
+
+                // Clear the table content
+                amortizationTbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-500">No data available. Calculate EMI first.</td></tr>`;
+                
+                // Ensure table is hidden and reset toggle button text
+                tableWrapper.classList.remove('table-visible');
+                tableWrapper.classList.add('table-hidden');
+                toggleIcon.classList.remove('rotate-180');
+                toggleTableBtn.setAttribute('aria-expanded', 'false');
+                toggleTableBtn.innerHTML = `<svg class="w-4 h-4 mr-1 transition-transform transform rotate-0" id="toggle-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>Show Amortization Table`;
+            };
+
+            /**
+             * Toggles the visibility of the amortization table.
+             */
+            const toggleAmortizationTable = () => {
+                const isHidden = tableWrapper.classList.contains('table-hidden');
+                
+                if (lastAmortizationData.length === 0 && isHidden) {
+                    showAlert("Please calculate the loan EMI before viewing the amortization table.");
+                    return;
+                }
+
+                if (isHidden) {
+                    tableWrapper.classList.remove('table-hidden');
+                    tableWrapper.classList.add('table-visible');
+                    toggleIcon.classList.add('rotate-180');
+                    toggleTableBtn.setAttribute('aria-expanded', 'true');
+                    toggleTableBtn.innerHTML = `<svg class="w-4 h-4 mr-1 transition-transform transform rotate-180" id="toggle-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>Hide Amortization Table`;
+                } else {
+                    tableWrapper.classList.remove('table-visible');
+                    tableWrapper.classList.add('table-hidden');
+                    toggleIcon.classList.remove('rotate-180');
+                    toggleTableBtn.setAttribute('aria-expanded', 'false');
+                    toggleTableBtn.innerHTML = `<svg class="w-4 h-4 mr-1 transition-transform transform rotate-0" id="toggle-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>Show Amortization Table`;
+                }
+            };
+
+            /**
+             * Downloads the amortization data as a CSV file.
+             */
+            const downloadCSV = () => {
+                if (lastAmortizationData.length === 0) {
+                    showAlert("No data to download. Please calculate the EMI first.");
+                    return;
+                }
+
+                const headers = ["Month", "Payment (INR)", "Principal Paid (INR)", "Interest Paid (INR)", "Remaining Balance (INR)"];
+
+                const csvRows = lastAmortizationData.map(row => [
+                    row.month,
+                    row.payment.toFixed(2), 
+                    row.principalPaid.toFixed(2),
+                    row.interestPaid.toFixed(2),
+                    row.remainingBalance.toFixed(2)
+                ].join(','));
+
+                const csvContent = [headers.join(','), ...csvRows].join('\n');
+
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement("a");
+                const url = URL.createObjectURL(blob);
+
+                link.setAttribute("href", url);
+                link.setAttribute("download", "emi_amortization_schedule_INR.csv");
+                link.style.visibility = 'hidden';
+
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            // --- Attach Event Listeners ---
+            form.addEventListener('submit', handleCalculate);
+            resetBtn.addEventListener('click', resetCalculator);
+            toggleTableBtn.addEventListener('click', toggleAmortizationTable);
+            downloadCsvBtn.addEventListener('click', downloadCSV);
+
+            tenureUnitRadios.forEach(radio => {
+                radio.addEventListener('change', () => {
+                    const labelText = radio.value === 'years' ? 'e.g., 5' : 'e.g., 60';
+                    document.getElementById('tenure').placeholder = labelText;
+                });
+            });
+
+            // Initial setup
+            resetCalculator();
+        });
+    </script>
+</body>
+</html>
